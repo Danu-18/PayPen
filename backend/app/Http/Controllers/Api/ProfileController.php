@@ -7,6 +7,7 @@ use App\Http\Requests\Profile\UpdateMpinRequest;
 use App\Http\Resources\UserResource;
 use App\Models\User;
 use App\Services\AuditLogService;
+use App\Services\LedgerService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -18,13 +19,17 @@ class ProfileController extends Controller
      * Get authenticated user profile and wallet.
      * Protected by auth:sanctum and verified.api.
      */
-    public function show(Request $request): JsonResponse
+    public function show(Request $request, LedgerService $ledgerService): JsonResponse
     {
         $user = $request->user()->load('wallet');
+        $monthlyReceiveLimit = $user->wallet && $user->wallet->type === 'user'
+            ? $ledgerService->getMonthlyReceiveLimitSummary($user->wallet)
+            : null;
 
         return response()->json([
             'user' => new UserResource($user),
             'wallet' => $user->wallet ? new \App\Http\Resources\WalletResource($user->wallet) : null,
+            'monthly_receive_limit' => $monthlyReceiveLimit,
         ]);
     }
 

@@ -3,8 +3,10 @@
 namespace App\Services;
 
 use App\Exceptions\InsufficientFundsException;
+use App\Exceptions\MonthlyReceiveLimitExceededException;
 use App\Exceptions\WalletFrozenException;
 use App\Models\LedgerEntry;
+use App\Models\SystemSetting;
 use App\Models\Transaction;
 use App\Models\Wallet;
 use Illuminate\Support\Facades\DB;
@@ -12,6 +14,57 @@ use LogicException;
 
 class LedgerService
 {
+    public const DEFAULT_MONTHLY_RECEIVE_LIMIT_MINOR = 40000000; // PKR 400,000.00
+
+    public const MONTHLY_RECEIVE_TX_TYPES = [
+        'deposit',
+        'p2p_transfer',
+        'money_request',
+    ];
+
+    /**
+     * Compute the user's current calendar-month incoming total directly from immutable ledger_entries.
+     */
+    public function getMonthlyReceivedMinor(int $walletId): int
+    {
+        return (int) LedgerEntry::query()
+            ->join('transactions', 'ledger_entries.transaction_id', '=', 'transactions.id')
+            ->where('ledger_entries.wallet_id', $walletId)
+            ->where('ledger_entries.entry_type', 'CREDIT')
+            ->where('transactions.status', 'completed')
+            ->whereIn('transactions.type', self::MONTHLY_RECEIVE_TX_TYPES)
+            ->where('ledger_entries.created_at', '>=', now()->startOfMonth())
+            ->sum('ledger_entries.amount');
+    }
+
+    /**
+     * Return monthly incoming limit telemetry for a wallet.
+     *
+     * @return array{used_minor: int, limit_minor: int, remaining_minor: int, percentage_used: float, resets_at: string}
+     */
+    public function getMonthlyReceiveLimitSummary(Wallet $wallet): array
+    {
+        $limitMinor = (int) SystemSetting::getValue(
+            'monthly_receive_limit_minor',
+            self::DEFAULT_MONTHLY_RECEIVE_LIMIT_MINOR
+        );
+        $usedMinor = $this->getMonthlyReceivedMinor($wallet->id);
+        $remainingMinor = max(0, $limitMinor - $usedMinor);
+        $percentageUsed = $limitMinor > 0
+            ? round(min(100, ($usedMinor / $limitMinor) * 100), 2)
+            : 100.0;
+
+        $resetsAt = now()->addMonthNoOverflow()->startOfMonth()->toIso8601String();
+
+        return [
+            'used_minor' => $usedMinor,
+            'limit_minor' => $limitMinor,
+            'remaining_minor' => $remainingMinor,
+            'percentage_used' => $percentageUsed,
+            'resets_at' => $resetsAt,
+        ];
+    }
+
     /**
      * Post a balanced set of debit and credit ledger entries atomically.
      *
@@ -22,6 +75,7 @@ class LedgerService
      * @throws LogicException
      * @throws WalletFrozenException
      * @throws InsufficientFundsException
+     * @throws MonthlyReceiveLimitExceededException
      */
     public function postEntries(Transaction $tx, array $entries): array
     {
@@ -75,6 +129,53 @@ class LedgerService
                 }
             }
 
+            // 3b. Enforce NayaPay-style Monthly Incoming Limit for non-reversal CREDITs to user wallets
+            if ($tx->type !== 'reversal') {
+                $monthlyLimitMinor = (int) SystemSetting::getValue(
+                    'monthly_receive_limit_minor',
+                    self::DEFAULT_MONTHLY_RECEIVE_LIMIT_MINOR
+                );
+                $pendingCreditsByWallet = [];
+
+                foreach ($entries as $entry) {
+                    $walletId = (int) $entry['wallet_id'];
+                    $amount = (int) $entry['amount'];
+                    $entryType = strtoupper((string) $entry['entry_type']);
+
+                    /** @var Wallet $wallet */
+                    $wallet = $wallets->get($walletId);
+
+                    if ($entryType === 'CREDIT' && $wallet->type === 'user') {
+                        $currentMonthReceived = $this->getMonthlyReceivedMinor($wallet->id)
+                            + ($pendingCreditsByWallet[$wallet->id] ?? 0);
+
+                        if (($currentMonthReceived + $amount) > $monthlyLimitMinor) {
+                            $authUserId = auth()->id();
+                            $isOwnWallet = $authUserId !== null
+                                ? ((int) $wallet->user_id === (int) $authUserId)
+                                : ((int) $wallet->user_id === (int) $tx->initiated_by_user_id);
+
+                            if ($isOwnWallet) {
+                                $remainingMinor = max(0, $monthlyLimitMinor - $currentMonthReceived);
+                                $formattedLimit = number_format($monthlyLimitMinor / 100, 2);
+                                $formattedRemaining = number_format($remainingMinor / 100, 2);
+
+                                throw new MonthlyReceiveLimitExceededException(
+                                    "Monthly incoming limit of PKR {$formattedLimit} exceeded. Your remaining monthly allowance is PKR {$formattedRemaining}."
+                                );
+                            }
+
+                            // Privacy rule: never leak another user's exact remaining monthly allowance
+                            throw new MonthlyReceiveLimitExceededException(
+                                'Recipient has reached their monthly incoming limit.'
+                            );
+                        }
+
+                        $pendingCreditsByWallet[$wallet->id] = ($pendingCreditsByWallet[$wallet->id] ?? 0) + $amount;
+                    }
+                }
+            }
+
             $createdEntries = [];
 
             // Process each entry in sequence, tracking running balances
@@ -86,8 +187,8 @@ class LedgerService
                 /** @var Wallet $wallet */
                 $wallet = $wallets->get($walletId);
 
-                // Check wallet status
-                if ($wallet->status === 'frozen') {
+                // Check wallet status (allow admin reversals to unwind transactions even if wallet was frozen)
+                if ($wallet->status === 'frozen' && $tx->type !== 'reversal') {
                     throw new WalletFrozenException(
                         "Wallet {$wallet->wallet_code} is currently frozen. No ledger movements permitted."
                     );

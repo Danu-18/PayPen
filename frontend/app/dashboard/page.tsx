@@ -81,6 +81,25 @@ export default function DashboardPage() {
 
   const activeWallet = (profileData?.user?.id === user?.id ? profileData?.wallet : null) || wallet || user?.wallet;
   const currentUser = (profileData?.user?.id === user?.id ? profileData?.user : null) || user;
+  const monthlyLimit = profileData?.user?.id === user?.id ? profileData?.monthly_receive_limit : null;
+
+  const formatPkr = (minor: number) =>
+    (minor / 100).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  const limitPct = monthlyLimit?.percentage_used ?? 0;
+  const limitBarColor =
+    limitPct >= 100 ? 'bg-rose-500' : limitPct >= 80 ? 'bg-amber-500' : 'bg-emerald-500';
+  const limitTextColor =
+    limitPct >= 100 ? 'text-rose-700' : limitPct >= 80 ? 'text-amber-700' : 'text-emerald-700';
+  const limitBadgeVariant: 'danger' | 'warning' | 'success' =
+    limitPct >= 100 ? 'danger' : limitPct >= 80 ? 'warning' : 'success';
+  const formattedResetDate = monthlyLimit?.resets_at
+    ? new Date(monthlyLimit.resets_at).toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      })
+    : null;
 
   const handleCopyWalletCode = () => {
     if (activeWallet?.wallet_code) {
@@ -117,7 +136,7 @@ export default function DashboardPage() {
       href: '/bills',
       icon: Receipt,
       color: 'bg-amber-50 text-amber-600 border-amber-200 hover:bg-amber-100/80',
-      badge: 'Sprint 2',
+      badge: 'Live',
     },
     {
       id: 'requests',
@@ -126,7 +145,7 @@ export default function DashboardPage() {
       href: '/requests',
       icon: HandCoins,
       color: 'bg-violet-50 text-violet-600 border-violet-200 hover:bg-violet-100/80',
-      badge: 'Sprint 3',
+      badge: 'Live',
     },
   ];
 
@@ -267,6 +286,47 @@ export default function DashboardPage() {
               </div>
             </div>
           </div>
+
+          {/* Monthly Incoming Limit Card (NayaPay / SadaPay Inspired) */}
+          {monthlyLimit && (
+            <Card className="border-slate-200/90 shadow-xs bg-white">
+              <CardContent className="p-4 sm:p-5 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-sm font-bold text-slate-900">Monthly Incoming Limit</h3>
+                      <Badge variant={limitBadgeVariant} className="text-[10px]">
+                        {limitPct >= 100 ? 'Limit Reached' : `${limitPct.toFixed(0)}% Used`}
+                      </Badge>
+                    </div>
+                    <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
+                      <span className="font-semibold text-slate-800">
+                        PKR {formatPkr(monthlyLimit.used_minor)}
+                      </span>{' '}
+                      / PKR {formatPkr(monthlyLimit.limit_minor)} received this month
+                    </p>
+                  </div>
+
+                  <div className="sm:text-right">
+                    <p className={`text-xs font-bold tabular-nums ${limitTextColor}`}>
+                      PKR {formatPkr(monthlyLimit.remaining_minor)} remaining
+                    </p>
+                    {formattedResetDate && (
+                      <p className="text-[11px] text-slate-400">Resets {formattedResetDate}</p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Progress Bar */}
+                <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-500 ${limitBarColor}`}
+                    style={{ width: `${Math.min(100, Math.max(0, limitPct))}%` }}
+                  />
+                </div>
+              </CardContent>
+            </Card>
+          )}
 
           {/* Quick Action Grid */}
           <div>

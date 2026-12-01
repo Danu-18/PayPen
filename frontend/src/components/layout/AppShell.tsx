@@ -7,6 +7,7 @@ import { useAppDispatch, useAppSelector } from '@/src/redux/hooks';
 import { logout } from '@/src/redux/slices/authSlice';
 import { baseApi } from '@/src/redux/api/baseApi';
 import { useLogoutMutation } from '@/src/redux/api/authApi';
+import { useGetMoneyRequestsQuery } from '@/src/redux/api/moneyRequestsApi';
 import {
   LayoutDashboard,
   Send,
@@ -30,8 +31,13 @@ export function AppShell({ children }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
   const dispatch = useAppDispatch();
-  const { user } = useAppSelector((state) => state.auth);
+  const { user, token } = useAppSelector((state) => state.auth);
   const [logoutApi] = useLogoutMutation();
+  const { data: requestsData } = useGetMoneyRequestsQuery(undefined, {
+    skip: !token || user?.role === 'admin',
+    pollingInterval: 30000,
+  });
+  const pendingRequestsCount = requestsData?.pending_incoming_count ?? 0;
 
   const handleLogout = async () => {
     try {
@@ -142,7 +148,12 @@ export function AppShell({ children }: AppShellProps) {
                       : 'text-slate-400 group-hover:text-slate-600'
                   )}
                 />
-                <span>{item.label}</span>
+                <span className="flex-1">{item.label}</span>
+                {item.href === '/requests' && pendingRequestsCount > 0 && (
+                  <span className="ml-auto inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 text-[10px] font-bold rounded-full bg-rose-600 text-white shadow-xs">
+                    {pendingRequestsCount > 99 ? '99+' : pendingRequestsCount}
+                  </span>
+                )}
               </Link>
             );
           })}
@@ -246,12 +257,19 @@ export function AppShell({ children }: AppShellProps) {
                     : 'text-slate-500 hover:text-slate-800'
                 )}
               >
-                <Icon
-                  className={cn(
-                    'w-5 h-5 mb-0.5',
-                    isActive && (user?.role === 'admin' ? 'text-rose-600' : 'text-emerald-600')
+                <div className="relative">
+                  <Icon
+                    className={cn(
+                      'w-5 h-5 mb-0.5',
+                      isActive && (user?.role === 'admin' ? 'text-rose-600' : 'text-emerald-600')
+                    )}
+                  />
+                  {item.href === '/requests' && pendingRequestsCount > 0 && (
+                    <span className="absolute -top-1 -right-2 inline-flex items-center justify-center min-w-[16px] h-4 px-1 text-[9px] font-bold rounded-full bg-rose-600 text-white">
+                      {pendingRequestsCount > 9 ? '9+' : pendingRequestsCount}
+                    </span>
                   )}
-                />
+                </div>
                 <span className="text-[10px] tracking-tight">{item.label}</span>
               </Link>
             );
