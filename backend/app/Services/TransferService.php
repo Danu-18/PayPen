@@ -41,7 +41,8 @@ class TransferService
         int $amountMinor = 0,
         string $mpin = '',
         ?string $note = null,
-        ?string $recipientEmail = null
+        ?string $recipientEmail = null,
+        string $transactionType = 'p2p_transfer'
     ): Transaction {
         // 1. Amount validation
         if ($amountMinor <= 0) {
@@ -181,11 +182,13 @@ class TransferService
         $tx = Transaction::create([
             'reference_id' => Str::uuid()->toString(),
             'initiated_by_user_id' => $sender->id,
-            'type' => 'p2p_transfer',
+            'type' => $transactionType,
             'amount' => $amountMinor,
             'fee' => $feeMinor,
             'status' => 'pending',
-            'description' => "P2P Transfer to {$recipient->name}",
+            'description' => $transactionType === 'money_request'
+                ? "Money Request Payment to {$recipient->name}"
+                : "P2P Transfer to {$recipient->name}",
             'metadata' => [
                 'sender_name' => $sender->name,
                 'sender_email' => $sender->email,
@@ -225,7 +228,12 @@ class TransferService
             ];
         }
 
-        $this->ledgerService->postEntries($tx, $entries);
+        try {
+            $this->ledgerService->postEntries($tx, $entries);
+        } catch (\Throwable $e) {
+            $tx->update(['status' => 'failed']);
+            throw $e;
+        }
 
         // 11. Mark completed
         $tx->update(['status' => 'completed']);

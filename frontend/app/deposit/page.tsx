@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { AuthGuard } from '@/src/components/auth/AuthGuard';
 import { AppShell } from '@/src/components/layout/AppShell';
 import { useDepositMutation } from '@/src/redux/api/transactionApi';
+import { useGetProfileQuery } from '@/src/redux/api/profileApi';
 import { useAppSelector } from '@/src/redux/hooks';
 import { Button } from '@/src/components/ui/Button';
 import { Input } from '@/src/components/ui/Input';
@@ -26,8 +27,17 @@ import {
 
 export default function DepositPage() {
   const router = useRouter();
-  const { user, wallet } = useAppSelector((state) => state.auth);
+  const { user, wallet, token } = useAppSelector((state) => state.auth);
+  const { data: profileData } = useGetProfileQuery(undefined, {
+    skip: !token || user?.role === 'admin',
+    refetchOnMountOrArgChange: true,
+  });
   const [depositApi, { isLoading }] = useDepositMutation();
+
+  const activeWallet = profileData?.wallet || wallet;
+  const monthlyLimit = profileData?.monthly_receive_limit;
+  const formatPkr = (minor: number) =>
+    (minor / 100).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   // Admin guard: Admins do not execute consumer deposits
   React.useEffect(() => {
@@ -125,10 +135,42 @@ export default function DepositPage() {
               </div>
               <div>
                 <p className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Current Balance</p>
-                <CurrencyDisplay amountMinor={wallet?.balance || 0} className="text-base font-bold text-slate-900" />
+                <CurrencyDisplay amountMinor={activeWallet?.balance || 0} className="text-base font-bold text-slate-900" />
               </div>
             </div>
           </div>
+
+          {/* Monthly Deposit Capacity Banner */}
+          {monthlyLimit && (
+            <div
+              className={`p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs ${
+                monthlyLimit.percentage_used >= 100
+                  ? 'bg-rose-50 border-rose-200 text-rose-900'
+                  : monthlyLimit.percentage_used >= 80
+                  ? 'bg-amber-50 border-amber-200 text-amber-900'
+                  : 'bg-emerald-50/70 border-emerald-200 text-emerald-950'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <Info className="w-4 h-4 shrink-0" />
+                <span>
+                  Remaining monthly incoming capacity:{' '}
+                  <strong className="font-mono tabular-nums">
+                    PKR {formatPkr(monthlyLimit.remaining_minor)}
+                  </strong>{' '}
+                  of PKR {formatPkr(monthlyLimit.limit_minor)}
+                </span>
+              </div>
+              <span className="text-[11px] opacity-80">
+                Resets{' '}
+                {new Date(monthlyLimit.resets_at).toLocaleDateString('en-US', {
+                  month: 'short',
+                  day: 'numeric',
+                  year: 'numeric',
+                })}
+              </span>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {/* Form Column */}

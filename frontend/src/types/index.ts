@@ -12,6 +12,14 @@ export interface Wallet {
   created_at?: string;
 }
 
+export interface MonthlyReceiveLimit {
+  used_minor: number;
+  limit_minor: number;
+  remaining_minor: number;
+  percentage_used: number;
+  resets_at: string;
+}
+
 export interface User {
   id: number;
   name: string;
@@ -37,6 +45,7 @@ export interface AuthResponse {
 export interface ProfileResponse {
   user: User;
   wallet: Wallet | null;
+  monthly_receive_limit?: MonthlyReceiveLimit | null;
 }
 
 export type TransactionType = 'deposit' | 'p2p_transfer' | 'bill_payment' | 'money_request' | 'reversal';
@@ -49,6 +58,11 @@ export interface Transaction {
   type: TransactionType;
   direction: TransactionDirection;
   counterparty: string;
+  initiated_by?: {
+    id: number;
+    name: string;
+    email: string;
+  } | null;
   amount: number; // minor units
   formatted_amount: string;
   fee: number; // minor units
@@ -57,6 +71,8 @@ export interface Transaction {
   description: string | null;
   metadata?: Record<string, any> | null;
   flagged_for_review: boolean;
+  flag_reason?: string | null;
+  reversed_transaction_id?: number | null;
   balance_after?: number | null;
   formatted_balance_after?: string | null;
   created_at: string;
@@ -79,6 +95,7 @@ export interface TransactionsFilterParams {
   end_date?: string;
   type?: string;
   status?: string;
+  search?: string;
   page?: number;
 }
 
@@ -98,6 +115,58 @@ export interface TransferPayload {
   note?: string;
 }
 
+// Utility Bills
+export type BillCategory = 'electricity' | 'gas' | 'internet' | 'mobile_topup';
+
+export interface UtilityBill {
+  id: number;
+  biller_wallet_id: number;
+  biller_name: string;
+  biller_wallet_code?: string;
+  category: BillCategory;
+  consumer_number: string;
+  billing_month: string;
+  amount: number; // minor units
+  formatted_amount: string;
+  due_date: string;
+  status: 'unpaid' | 'paid';
+  paid_by_user_id?: number | null;
+  transaction_id?: number | null;
+  paid_at?: string | null;
+}
+
+// Money Requests
+export type MoneyRequestStatus = 'pending' | 'accepted' | 'rejected' | 'cancelled' | 'expired';
+
+export interface MoneyRequestUser {
+  id: number;
+  name: string;
+  email: string;
+}
+
+export interface MoneyRequestItem {
+  id: number;
+  requester_user_id: number;
+  payer_user_id: number;
+  requester?: MoneyRequestUser;
+  payer?: MoneyRequestUser;
+  amount: number; // minor units
+  formatted_amount: string;
+  note: string | null;
+  status: MoneyRequestStatus;
+  expires_at: string;
+  transaction_id: number | null;
+  responded_at: string | null;
+  created_at: string;
+}
+
+export interface MoneyRequestsResponse {
+  incoming: MoneyRequestItem[];
+  outgoing: MoneyRequestItem[];
+  pending_incoming_count: number;
+}
+
+// Admin Governance
 export interface ReconciliationDiscrepancy {
   wallet_id: number;
   wallet_code: string;
@@ -124,6 +193,58 @@ export interface ReconciliationReport {
 export interface ReconciliationResponse {
   status: 'balanced' | 'unbalanced';
   data: ReconciliationReport;
+}
+
+export interface AdminUserItem {
+  id: number;
+  name: string;
+  email: string;
+  role: UserRole;
+  is_email_verified: boolean;
+  has_mpin: boolean;
+  is_active: boolean;
+  created_at: string;
+  wallet: Wallet | null;
+}
+
+export interface AdminUsersResponse {
+  users: AdminUserItem[];
+  pagination: PaginationMeta;
+}
+
+export interface RiskAlertsResponse {
+  alerts: Transaction[];
+  pagination: PaginationMeta;
+}
+
+export interface SystemSettings {
+  fee_percentage: string;
+  max_single_transfer_minor: string;
+  daily_transfer_limit_minor: string;
+  fraud_flag_threshold_minor: string;
+  monthly_receive_limit_minor: string;
+}
+
+export interface AuditLogItem {
+  id: number;
+  action: string;
+  actor: {
+    id: number;
+    name: string;
+    email: string;
+    role: UserRole;
+  } | null;
+  target_type: string | null;
+  target_id: number | null;
+  old_values: Record<string, any> | null;
+  new_values: Record<string, any> | null;
+  ip_address: string | null;
+  created_at: string;
+}
+
+export interface AuditLogsResponse {
+  audit_logs: AuditLogItem[];
+  pagination: PaginationMeta;
 }
 
 export interface ApiErrorResponse {

@@ -86,18 +86,23 @@ class DepositService
         // DEBIT system_clearing, CREDIT user_wallet
         $clearingWallet = Wallet::where('wallet_code', 'PP-SYS-CLEARING')->firstOrFail();
 
-        $this->ledgerService->postEntries($tx, [
-            [
-                'wallet_id' => $clearingWallet->id,
-                'entry_type' => 'DEBIT',
-                'amount' => $amountMinor,
-            ],
-            [
-                'wallet_id' => $wallet->id,
-                'entry_type' => 'CREDIT',
-                'amount' => $amountMinor,
-            ],
-        ]);
+        try {
+            $this->ledgerService->postEntries($tx, [
+                [
+                    'wallet_id' => $clearingWallet->id,
+                    'entry_type' => 'DEBIT',
+                    'amount' => $amountMinor,
+                ],
+                [
+                    'wallet_id' => $wallet->id,
+                    'entry_type' => 'CREDIT',
+                    'amount' => $amountMinor,
+                ],
+            ]);
+        } catch (\Throwable $e) {
+            $tx->update(['status' => 'failed']);
+            throw $e;
+        }
 
         // 4. Mark transaction as completed
         $tx->update([

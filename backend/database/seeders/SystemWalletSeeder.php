@@ -119,6 +119,11 @@ class SystemWalletSeeder extends Seeder
                 'value' => '2500000',
                 'description' => 'Single transaction fraud inspection threshold in minor units (PKR 25,000.00)',
             ],
+            [
+                'key' => 'monthly_receive_limit_minor',
+                'value' => '40000000',
+                'description' => 'Maximum monthly incoming receive limit per user wallet in minor units (PKR 400,000.00)',
+            ],
         ];
 
         foreach ($settings as $setting) {
