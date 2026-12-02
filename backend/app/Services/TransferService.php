@@ -69,7 +69,6 @@ class TransferService
         if ($rawIdentifier === '') {
             throw ValidationException::withMessages([
                 'recipient' => ['Recipient email address or Wallet ID is required.'],
-                'recipient_email' => ['Recipient email address or Wallet ID is required.'],
             ]);
         }
 
@@ -98,21 +97,18 @@ class TransferService
         if (! $recipient || ! $recipientWallet) {
             throw ValidationException::withMessages([
                 'recipient' => ['No registered PayPen user found with that email address or Wallet ID.'],
-                'recipient_email' => ['No registered PayPen user found with that email address or Wallet ID.'],
             ]);
         }
 
         if ($recipient->id === $sender->id || $recipientWallet->id === $senderWallet->id) {
             throw ValidationException::withMessages([
                 'recipient' => ['You cannot transfer funds to your own wallet.'],
-                'recipient_email' => ['You cannot transfer funds to your own wallet.'],
             ]);
         }
 
         if ($recipientWallet->status === 'frozen') {
             throw ValidationException::withMessages([
                 'recipient' => ['Recipient wallet is not active or is temporarily frozen.'],
-                'recipient_email' => ['Recipient wallet is not active or is temporarily frozen.'],
             ]);
         }
 
