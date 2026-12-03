@@ -181,6 +181,8 @@ export interface ReconciliationReport {
   global_drift: number;
   circulating_user_funds: number;
   formatted_circulating_user_funds: string;
+  total_biller_settlements_minor: number;
+  formatted_biller_settlements: string;
   total_deposits: number;
   formatted_total_deposits: string;
   platform_fee_revenue: number;

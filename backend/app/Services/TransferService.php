@@ -123,7 +123,7 @@ class TransferService
 
         $dailyLimit = (int) SystemSetting::getValue('daily_transfer_limit_minor', 10000000);
         $todaySentTotal = (int) Transaction::where('initiated_by_user_id', $sender->id)
-            ->where('type', 'p2p_transfer')
+            ->whereIn('type', ['p2p_transfer', 'money_request'])
             ->where('status', 'completed')
             ->whereDate('created_at', today())
             ->sum('amount');
@@ -156,7 +156,7 @@ class TransferService
         // 7. Fraud detection rules
         $fraudThreshold = (int) SystemSetting::getValue('fraud_flag_threshold_minor', 2500000); // 25,000 PKR
         $recentTransfersCount = Transaction::where('initiated_by_user_id', $sender->id)
-            ->where('type', 'p2p_transfer')
+            ->whereIn('type', ['p2p_transfer', 'money_request'])
             ->where('created_at', '>=', now()->subMinutes(2))
             ->count();
 

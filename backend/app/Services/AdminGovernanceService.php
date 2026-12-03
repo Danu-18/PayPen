@@ -6,6 +6,7 @@ use App\Exceptions\FintechException;
 use App\Models\SystemSetting;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Models\UtilityBill;
 use App\Models\Wallet;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -149,6 +150,14 @@ class AdminGovernanceService
                 );
             }
 
+            // Lock linked utility bill ahead of wallet locks (matching BillPaymentService lock order)
+            $linkedBill = null;
+            if ($original->type === 'bill_payment') {
+                $linkedBill = UtilityBill::where('transaction_id', $original->id)
+                    ->lockForUpdate()
+                    ->first();
+            }
+
             // Create NEW reversal transaction
             $reversalTx = Transaction::create([
                 'reference_id' => Str::uuid()->toString(),
@@ -189,6 +198,16 @@ class AdminGovernanceService
                 'status' => 'reversed',
                 'flagged_for_review' => false,
             ]);
+
+            // Reset linked utility bill back to unpaid so it can be paid again cleanly
+            if ($linkedBill) {
+                $linkedBill->update([
+                    'status' => 'unpaid',
+                    'paid_by_user_id' => null,
+                    'transaction_id' => null,
+                    'paid_at' => null,
+                ]);
+            }
 
             AuditLogService::record(
                 action: 'transaction_reversed',

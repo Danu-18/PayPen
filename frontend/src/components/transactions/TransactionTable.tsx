@@ -148,6 +148,8 @@ export function TransactionTable({
               <option value="deposit">Deposits</option>
               <option value="p2p_transfer">P2P Transfers</option>
               <option value="bill_payment">Bill Payments</option>
+              <option value="money_request">Money Requests</option>
+              <option value="reversal">Reversals</option>
             </select>
 
             {/* Status Filter */}
@@ -163,6 +165,7 @@ export function TransactionTable({
               <option value="completed">Completed</option>
               <option value="pending">Pending</option>
               <option value="failed">Failed</option>
+              <option value="reversed">Reversed</option>
             </select>
 
             {hasActiveFilters && (

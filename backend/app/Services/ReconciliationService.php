@@ -57,6 +57,7 @@ class ReconciliationService
 
         // 3. Platform aggregates
         $circulatingUserFunds = (int) Wallet::where('type', 'user')->sum('balance');
+        $totalBillerSettlements = (int) Wallet::where('type', 'biller')->sum('balance');
         $clearingBalance = (int) (Wallet::where('wallet_code', 'PP-SYS-CLEARING')->value('balance') ?? 0);
         $totalDeposits = abs($clearingBalance);
         $platformFeeRevenue = (int) (Wallet::where('wallet_code', 'PP-SYS-REVENUE')->value('balance') ?? 0);
@@ -68,6 +69,8 @@ class ReconciliationService
             'global_drift' => $globalSum,
             'circulating_user_funds' => $circulatingUserFunds,
             'formatted_circulating_user_funds' => number_format($circulatingUserFunds / 100, 2),
+            'total_biller_settlements_minor' => $totalBillerSettlements,
+            'formatted_biller_settlements' => number_format($totalBillerSettlements / 100, 2),
             'total_deposits' => $totalDeposits,
             'formatted_total_deposits' => number_format($totalDeposits / 100, 2),
             'platform_fee_revenue' => $platformFeeRevenue,

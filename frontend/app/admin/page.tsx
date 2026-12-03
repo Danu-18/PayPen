@@ -48,6 +48,7 @@ import {
   RotateCcw,
   Check,
   Save,
+  Building2,
 } from 'lucide-react';
 
 type AdminTab = 'reconciliation' | 'users' | 'transactions' | 'risk' | 'settings';
@@ -325,7 +326,7 @@ function AdminPageContent() {
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
                   <Card className="border-slate-200 shadow-xs">
                     <CardContent className="p-5">
                       <div className="flex items-center justify-between">
@@ -347,16 +348,16 @@ function AdminPageContent() {
                     <CardContent className="p-5">
                       <div className="flex items-center justify-between">
                         <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                          Total Inbound Deposits
+                          Biller Settlements
                         </p>
-                        <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
-                          <ArrowDownToLine className="w-4 h-4" />
+                        <div className="w-8 h-8 rounded-lg bg-violet-50 text-violet-600 flex items-center justify-center">
+                          <Building2 className="w-4 h-4" />
                         </div>
                       </div>
                       <p className="text-2xl font-bold text-slate-900 mt-2.5 tabular-nums">
-                        PKR {report?.formatted_total_deposits || '0.00'}
+                        PKR {report?.formatted_biller_settlements || '0.00'}
                       </p>
-                      <p className="text-[11px] text-slate-400 mt-1">Clearing wallet liability</p>
+                      <p className="text-[11px] text-slate-400 mt-1">Aggregated utility biller wallets</p>
                     </CardContent>
                   </Card>
 
@@ -374,6 +375,23 @@ function AdminPageContent() {
                         PKR {report?.formatted_platform_fee_revenue || '0.00'}
                       </p>
                       <p className="text-[11px] text-slate-400 mt-1">Accumulated fee income</p>
+                    </CardContent>
+                  </Card>
+
+                  <Card className="border-slate-200 shadow-xs">
+                    <CardContent className="p-5">
+                      <div className="flex items-center justify-between">
+                        <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                          Total Inbound Deposits
+                        </p>
+                        <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                          <ArrowDownToLine className="w-4 h-4" />
+                        </div>
+                      </div>
+                      <p className="text-2xl font-bold text-slate-900 mt-2.5 tabular-nums">
+                        PKR {report?.formatted_total_deposits || '0.00'}
+                      </p>
+                      <p className="text-[11px] text-slate-400 mt-1">Clearing wallet liability</p>
                     </CardContent>
                   </Card>
 
@@ -411,6 +429,7 @@ function AdminPageContent() {
                   <CardContent className="space-y-2.5 text-xs text-slate-300">
                     <div className="font-mono text-xs bg-black/40 p-3 rounded-xl border border-white/10 text-emerald-400 space-y-1">
                       <p>SUM(Wallets.balance) === 0</p>
+                      <p>User_Funds + Biller_Settlements + Fee_Revenue === Total_Deposits</p>
                       <p>Ledger entries are strictly append-only; reversals post exact opposite entries.</p>
                     </div>
                   </CardContent>
@@ -519,6 +538,32 @@ function AdminPageContent() {
                           ))}
                         </tbody>
                       </table>
+                      {usersData?.pagination && usersData.pagination.last_page > 1 && (
+                        <div className="flex items-center justify-between pt-4">
+                          <span className="text-xs text-slate-500">
+                            Page {usersData.pagination.current_page} of {usersData.pagination.last_page} (
+                            {usersData.pagination.total} users)
+                          </span>
+                          <div className="flex gap-2">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={userPage <= 1}
+                              onClick={() => setUserPage((p) => Math.max(1, p - 1))}
+                            >
+                              Previous
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={userPage >= usersData.pagination.last_page}
+                              onClick={() => setUserPage((p) => p + 1)}
+                            >
+                              Next
+                            </Button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
                 </CardContent>
@@ -657,6 +702,32 @@ function AdminPageContent() {
                           ))}
                         </tbody>
                       </table>
+                      {txData?.pagination && txData.pagination.last_page > 1 && (
+                        <div className="flex items-center justify-between pt-4">
+                          <span className="text-xs text-slate-500">
+                            Page {txData.pagination.current_page} of {txData.pagination.last_page} (
+                            {txData.pagination.total} transactions)
+                          </span>
+                          <div className="flex gap-2">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={txPage <= 1}
+                              onClick={() => setTxPage((p) => Math.max(1, p - 1))}
+                            >
+                              Previous
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={txPage >= txData.pagination.last_page}
+                              onClick={() => setTxPage((p) => p + 1)}
+                            >
+                              Next
+                            </Button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
                 </CardContent>
@@ -733,6 +804,32 @@ function AdminPageContent() {
                           </div>
                         </div>
                       ))}
+                      {riskData?.pagination && riskData.pagination.last_page > 1 && (
+                        <div className="flex items-center justify-between pt-2">
+                          <span className="text-xs text-slate-500">
+                            Page {riskData.pagination.current_page} of {riskData.pagination.last_page} (
+                            {riskData.pagination.total} alerts)
+                          </span>
+                          <div className="flex gap-2">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={riskPage <= 1}
+                              onClick={() => setRiskPage((p) => Math.max(1, p - 1))}
+                            >
+                              Previous
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={riskPage >= riskData.pagination.last_page}
+                              onClick={() => setRiskPage((p) => p + 1)}
+                            >
+                              Next
+                            </Button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
                 </CardContent>

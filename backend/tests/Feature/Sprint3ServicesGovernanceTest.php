@@ -429,4 +429,128 @@ class Sprint3ServicesGovernanceTest extends TestCase
         $this->assertEquals(1000000, $bob->wallet->balance);   // PKR 10,000
         $this->assertEquals(0, (int) Wallet::sum('balance'));
     }
+
+    public function test_accepted_money_request_counts_toward_daily_limit_and_velocity_flagging(): void
+    {
+        // Set daily limit to PKR 5,000 (500,000 minor) and high fraud threshold so only velocity triggers flagging
+        SystemSetting::updateOrCreate(['key' => 'daily_transfer_limit_minor'], ['value' => '500000', 'updated_at' => now()]);
+        SystemSetting::updateOrCreate(['key' => 'fraud_flag_threshold_minor'], ['value' => '5000000', 'updated_at' => now()]);
+
+        $requester = $this->createVerifiedUser('mr_req@paypen.test', '1111', 0);
+        $payer = $this->createVerifiedUser('mr_payer@paypen.test', '2222', 2000000); // PKR 20,000
+
+        // Requester sends 4 small money requests of PKR 1,000 each (total PKR 4,000 <= 5,000 daily limit)
+        $requestIds = [];
+        Sanctum::actingAs($requester);
+        for ($i = 0; $i < 4; $i++) {
+            $res = $this->postJson('/api/money-requests', [
+                'payer_email' => $payer->email,
+                'amount' => 100000, // PKR 1,000
+                'note' => "Split #{$i}",
+            ])->assertStatus(201);
+            $requestIds[] = $res->json('money_request.id');
+        }
+
+        // Payer accepts all 4 within 2 minutes: 4th acceptance must trigger rapid-velocity fraud flag
+        Sanctum::actingAs($payer);
+        $fourthTxId = null;
+        foreach ($requestIds as $idx => $reqId) {
+            $acceptRes = $this->withHeader('Idempotency-Key', Str::uuid()->toString())
+                ->postJson("/api/money-requests/{$reqId}/accept", ['mpin' => '2222'])
+                ->assertStatus(200);
+
+            if ($idx === 3) {
+                $fourthTxId = $acceptRes->json('transaction.id');
+            }
+        }
+
+        $fourthTx = Transaction::findOrFail($fourthTxId);
+        $this->assertTrue((bool) $fourthTx->flagged_for_review);
+        $this->assertStringContainsString('velocity', strtolower((string) $fourthTx->flag_reason));
+
+        // Payer has now sent PKR 4,000 today via money_requests; a PKR 1,500 P2P transfer exceeds PKR 5,000 daily limit
+        $this->withHeader('Idempotency-Key', Str::uuid()->toString())
+            ->postJson('/api/transfers', [
+                'recipient' => $requester->email,
+                'amount' => 150000, // PKR 1,500 -> 4,000 + 1,500 > 5,000
+                'mpin' => '2222',
+            ])->assertStatus(422)
+            ->assertJsonValidationErrors(['amount']);
+    }
+
+    public function test_reversing_bill_payment_resets_utility_bill_to_unpaid_and_keeps_zero_sum(): void
+    {
+        $admin = User::where('email', 'admin@paypen.test')->firstOrFail();
+        $user = $this->createVerifiedUser('billrev@paypen.test', '1234', 2000000); // PKR 20,000
+
+        $bill = UtilityBill::where('consumer_number', 'SSGC-2001')->firstOrFail(); // PKR 3,200 (320,000 minor)
+        $billerWalletId = $bill->biller_wallet_id;
+
+        // Pay utility bill
+        Sanctum::actingAs($user);
+        $payRes = $this->withHeader('Idempotency-Key', Str::uuid()->toString())
+            ->postJson("/api/bills/{$bill->id}/pay", ['mpin' => '1234'])
+            ->assertStatus(201);
+
+        $txId = $payRes->json('transaction.id');
+        $bill->refresh();
+        $this->assertEquals('paid', $bill->status);
+        $this->assertEquals($user->id, $bill->paid_by_user_id);
+        $this->assertEquals($txId, $bill->transaction_id);
+        $this->assertNotNull($bill->paid_at);
+
+        // Admin reverses the bill_payment transaction
+        Sanctum::actingAs($admin);
+        $this->postJson("/api/admin/transactions/{$txId}/reverse", [
+            'reason' => 'Duplicate utility payment dispute resolved',
+        ])->assertStatus(201)
+            ->assertJsonPath('original_transaction.status', 'reversed');
+
+        // Utility bill is cleanly reset to unpaid and wallet balances restored with zero drift
+        $bill->refresh();
+        $this->assertEquals('unpaid', $bill->status);
+        $this->assertNull($bill->paid_by_user_id);
+        $this->assertNull($bill->transaction_id);
+        $this->assertNull($bill->paid_at);
+        $this->assertEquals(2000000, $user->wallet->fresh()->balance);
+        $this->assertEquals(0, Wallet::find($billerWalletId)->balance);
+        $this->assertEquals(0, (int) Wallet::sum('balance'));
+    }
+
+    public function test_admin_reconciliation_returns_accurate_total_biller_settlements_minor(): void
+    {
+        $admin = User::where('email', 'admin@paypen.test')->firstOrFail();
+        $user = $this->createVerifiedUser('recon_bill@paypen.test', '1234', 3000000); // PKR 30,000
+
+        $keBill = UtilityBill::where('consumer_number', 'KE-1001')->firstOrFail();     // 1,250,000 minor
+        $jazzBill = UtilityBill::where('consumer_number', 'JAZZ-4001')->firstOrFail(); // 100,000 minor
+
+        Sanctum::actingAs($user);
+        $this->withHeader('Idempotency-Key', Str::uuid()->toString())
+            ->postJson("/api/bills/{$keBill->id}/pay", ['mpin' => '1234'])
+            ->assertStatus(201);
+        $this->withHeader('Idempotency-Key', Str::uuid()->toString())
+            ->postJson("/api/bills/{$jazzBill->id}/pay", ['mpin' => '1234'])
+            ->assertStatus(201);
+
+        // Admin reconciliation reports exact biller settlement total (1,350,000 minor = PKR 13,500.00)
+        Sanctum::actingAs($admin);
+        $recon = $this->getJson('/api/admin/reconciliation')->assertStatus(200);
+
+        $recon->assertJsonPath('status', 'balanced')
+            ->assertJsonPath('data.is_balanced', true)
+            ->assertJsonPath('data.global_drift', 0)
+            ->assertJsonPath('data.circulating_user_funds', 1650000)
+            ->assertJsonPath('data.total_biller_settlements_minor', 1350000)
+            ->assertJsonPath('data.formatted_biller_settlements', '13,500.00')
+            ->assertJsonPath('data.platform_fee_revenue', 0)
+            ->assertJsonPath('data.total_deposits', 3000000);
+
+        // Verify exact accounting identity: User Funds + Biller Settlements + Fee Revenue === Total Deposits
+        $data = $recon->json('data');
+        $this->assertEquals(
+            $data['total_deposits'],
+            $data['circulating_user_funds'] + $data['total_biller_settlements_minor'] + $data['platform_fee_revenue']
+        );
+    }
 }
