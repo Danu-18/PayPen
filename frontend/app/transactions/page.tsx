@@ -1,13 +1,25 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { AuthGuard } from '@/src/components/auth/AuthGuard';
 import { AppShell } from '@/src/components/layout/AppShell';
 import { TransactionTable } from '@/src/components/transactions/TransactionTable';
-import { History, ShieldCheck } from 'lucide-react';
+import { useAppSelector } from '@/src/redux/hooks';
 import { Badge } from '@/src/components/ui/Badge';
 
 export default function TransactionsPage() {
+  const { user } = useAppSelector((state) => state.auth);
+
+  useEffect(() => {
+    if (user?.role === 'admin') {
+      window.location.replace('/admin?tab=transactions');
+    }
+  }, [user]);
+
+  if (user?.role === 'admin') {
+    return null;
+  }
+
   return (
     <AuthGuard>
       <AppShell>

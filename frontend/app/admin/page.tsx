@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { AuthGuard } from '@/src/components/auth/AuthGuard';
 import { AppShell } from '@/src/components/layout/AppShell';
 import {
@@ -51,11 +52,38 @@ import {
 
 type AdminTab = 'reconciliation' | 'users' | 'transactions' | 'risk' | 'settings';
 
-export default function AdminPage() {
+const VALID_TABS: AdminTab[] = ['reconciliation', 'users', 'transactions', 'risk', 'settings'];
+
+const SECTION_META: Record<AdminTab, { title: string; subtitle: string }> = {
+  reconciliation: {
+    title: 'Reconciliation & Overview',
+    subtitle: 'Real-time mathematical verification of double-entry ledger parity across all institutional wallets',
+  },
+  users: {
+    title: 'Users & Wallets',
+    subtitle: 'Inspect customer wallets and manage compliance freeze/unfreeze controls with mandatory audit reasons',
+  },
+  transactions: {
+    title: 'Transactions & Reversals',
+    subtitle: 'Monitor platform-wide ledger movements and execute authorized double-entry reversals',
+  },
+  risk: {
+    title: 'Risk Alerts',
+    subtitle: 'Review and resolve transactions automatically flagged by velocity and high-value fraud rules',
+  },
+  settings: {
+    title: 'System Limits & Audit Logs',
+    subtitle: 'Configure platform fees, transfer and monthly receive limits, and inspect the immutable audit trail',
+  },
+};
+
+function AdminPageContent() {
+  const searchParams = useSearchParams();
   const { user, token } = useAppSelector((state) => state.auth);
   const isAdmin = Boolean(token && user?.role === 'admin');
 
-  const [activeTab, setActiveTab] = useState<AdminTab>('reconciliation');
+  const rawTab = searchParams.get('tab') as AdminTab | null;
+  const activeTab: AdminTab = rawTab && VALID_TABS.includes(rawTab) ? rawTab : 'reconciliation';
 
   // Reconciliation
   const {
@@ -94,7 +122,7 @@ export default function AdminPage() {
   const [riskPage, setRiskPage] = useState(1);
   const { data: riskData, isLoading: riskLoading } = useGetRiskAlertsQuery(
     { page: riskPage },
-    { skip: !isAdmin }
+    { skip: !isAdmin || activeTab !== 'risk' }
   );
   const [dismissAlert, { isLoading: isDismissing }] = useDismissRiskAlertMutation();
 
@@ -128,7 +156,6 @@ export default function AdminPage() {
 
   const report = reconData?.data;
   const isBalanced = report?.is_balanced;
-  const riskCount = riskData?.pagination?.total ?? 0;
 
   const handleRefreshRecon = async () => {
     try {
@@ -212,94 +239,53 @@ export default function AdminPage() {
     }
   };
 
-  const tabs: { id: AdminTab; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number }[] = [
-    { id: 'reconciliation', label: 'Reconciliation & Overview', icon: Scale },
-    { id: 'users', label: 'Users & Wallets', icon: Users },
-    { id: 'transactions', label: 'Transactions & Reversals', icon: History },
-    { id: 'risk', label: 'Risk Alerts', icon: AlertTriangle, badge: riskCount },
-    { id: 'settings', label: 'System Limits & Audit Logs', icon: Settings },
-  ];
+  const section = SECTION_META[activeTab];
 
   return (
-    <AuthGuard>
-      <AppShell>
-        {user?.role !== 'admin' ? (
-          <div className="max-w-md mx-auto text-center py-16 space-y-4">
-            <div className="w-16 h-16 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto shadow-xs">
-              <ShieldAlert className="w-8 h-8" />
-            </div>
-            <h1 className="text-2xl font-bold text-slate-900">Restricted Access</h1>
-            <p className="text-sm text-slate-500">
-              This portal is strictly restricted to PayPen System Administrators.
-            </p>
-            <div className="pt-2">
-              <Link href="/dashboard">
-                <Button variant="outline" size="md" leftIcon={<ArrowLeft className="w-4 h-4" />}>
-                  Back to Dashboard
-                </Button>
-              </Link>
-            </div>
+    <>
+      {user?.role !== 'admin' ? (
+        <div className="max-w-md mx-auto text-center py-16 space-y-4">
+          <div className="w-16 h-16 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto shadow-xs">
+            <ShieldAlert className="w-8 h-8" />
           </div>
-        ) : (
-          <div className="max-w-7xl mx-auto space-y-6">
-            {/* Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-              <div>
-                <div className="flex items-center gap-2.5">
-                  <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-                    Admin Operations & Governance
-                  </h1>
-                  <Badge variant="danger">Admin Portal</Badge>
-                </div>
-                <p className="text-sm text-slate-500 mt-1">
-                  Liquidity reconciliation, wallet freeze controls, authorized ledger reversals, risk monitoring, and immutable audit trail
-                </p>
+          <h1 className="text-2xl font-bold text-slate-900">Restricted Access</h1>
+          <p className="text-sm text-slate-500">
+            This portal is strictly restricted to PayPen System Administrators.
+          </p>
+          <div className="pt-2">
+            <Link href="/dashboard">
+              <Button variant="outline" size="md" leftIcon={<ArrowLeft className="w-4 h-4" />}>
+                Back to Dashboard
+              </Button>
+            </Link>
+          </div>
+        </div>
+      ) : (
+        <div className="max-w-7xl mx-auto space-y-6">
+          {/* Header */}
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div>
+              <div className="flex items-center gap-2.5">
+                <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+                  {section.title}
+                </h1>
+                <Badge variant="danger">Admin Portal</Badge>
               </div>
-
-              {activeTab === 'reconciliation' && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleRefreshRecon}
-                  isLoading={reconFetching}
-                  leftIcon={<RefreshCw className={`w-4 h-4 ${reconFetching ? 'animate-spin' : ''}`} />}
-                >
-                  Re-Run Audit
-                </Button>
-              )}
+              <p className="text-sm text-slate-500 mt-1">{section.subtitle}</p>
             </div>
 
-            {/* 5-Tab Bar */}
-            <div className="flex flex-wrap gap-2 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-xs">
-              {tabs.map((tab) => {
-                const Icon = tab.icon;
-                const active = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
-                      active
-                        ? 'bg-rose-600 text-white shadow-xs'
-                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4" />
-                    <span>{tab.label}</span>
-                    {typeof tab.badge === 'number' && tab.badge > 0 && (
-                      <span
-                        className={`px-1.5 py-0.5 text-[10px] font-bold rounded-full ${
-                          active ? 'bg-white/25 text-white' : 'bg-amber-100 text-amber-800'
-                        }`}
-                      >
-                        {tab.badge}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+            {activeTab === 'reconciliation' && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleRefreshRecon}
+                isLoading={reconFetching}
+                leftIcon={<RefreshCw className={`w-4 h-4 ${reconFetching ? 'animate-spin' : ''}`} />}
+              >
+                Re-Run Audit
+              </Button>
+            )}
+          </div>
 
             {/* TAB 1: RECONCILIATION & OVERVIEW */}
             {activeTab === 'reconciliation' && (
@@ -989,6 +975,17 @@ export default function AdminPage() {
             </div>
           </form>
         </Modal>
+    </>
+  );
+}
+
+export default function AdminPage() {
+  return (
+    <AuthGuard>
+      <AppShell>
+        <Suspense fallback={<Skeleton className="w-full h-64 rounded-2xl" />}>
+          <AdminPageContent />
+        </Suspense>
       </AppShell>
     </AuthGuard>
   );
