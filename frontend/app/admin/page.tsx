@@ -932,7 +932,7 @@ function AdminPageContent() {
                                 <th className="p-3">Action</th>
                                 <th className="p-3">Actor</th>
                                 <th className="p-3">Target</th>
-                                <th className="p-3">Details (New Values)</th>
+                                {/* <th className="p-3">Details (New Values)</th> */}
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
@@ -951,9 +951,9 @@ function AdminPageContent() {
                                   <td className="p-3 font-mono text-[11px] text-slate-600">
                                     {log.target_type ? `${log.target_type}#${log.target_id ?? ''}` : 'Global'}
                                   </td>
-                                  <td className="p-3 font-mono text-[11px] text-slate-600 max-w-md truncate">
+                                  {/* <td className="p-3 font-mono text-[11px] text-slate-600 max-w-md truncate">
                                     {log.new_values ? JSON.stringify(log.new_values) : '—'}
-                                  </td>
+                                  </td> */}
                                 </tr>
                               ))}
                             </tbody>

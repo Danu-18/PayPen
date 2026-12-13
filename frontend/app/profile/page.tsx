@@ -186,7 +186,7 @@ export default function ProfilePage() {
                         Privilege Level
                       </span>
                       <span className="font-mono text-base font-bold text-rose-300">
-                        ADMIN-LEVEL-1 (ROOT)
+                        ADMIN-LEVEL
                       </span>
                     </div>
                     <ShieldAlert className="w-5 h-5 text-rose-400" />
@@ -257,34 +257,8 @@ export default function ProfilePage() {
             )}
           </div>
 
-          {/* 4-Digit MPIN Section for Standard Users / Institutional Security for Admins */}
-          {currentUser?.role === 'admin' ? (
-            <Card className="border-slate-200/90 shadow-sm bg-slate-900 text-white">
-              <CardHeader>
-                <div className="flex items-center justify-between">
-                  <div>
-                    <CardTitle className="flex items-center gap-2 text-white">
-                      <ShieldCheck className="w-5 h-5 text-emerald-400" />
-                      <span>Institutional Administrative Security</span>
-                    </CardTitle>
-                    <CardDescription className="text-slate-400">
-                      Admins are exempted from transaction MPINs because consumer transfers and top-ups are disabled.
-                    </CardDescription>
-                  </div>
-                  <Badge variant="info">Audit Active</Badge>
-                </div>
-              </CardHeader>
-              <CardContent className="space-y-3 text-xs text-slate-300">
-                <p>
-                  All administrative session actions, reconciliation inspections, and system configuration adjustments are automatically authenticated via 256-bit Sanctum sessions and permanently recorded to the immutable ledger audit logs.
-                </p>
-                <div className="p-3.5 rounded-xl bg-black/40 border border-white/10 font-mono text-[11px] text-emerald-400 flex items-center justify-between">
-                  <span>AUDIT_LOGS_ACTIVE : TRUE</span>
-                  <span className="text-slate-400">ENFORCE_IMMUTABLE : TRUE</span>
-                </div>
-              </CardContent>
-            </Card>
-          ) : (
+          {/* 4-Digit MPIN Section for Standard Users */}
+          {currentUser?.role !== 'admin' && (
             <Card id="mpin" className="border-slate-200 shadow-md">
               <CardHeader>
                 <div className="flex items-center justify-between">
