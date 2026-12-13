@@ -416,24 +416,6 @@ function AdminPageContent() {
                     </CardContent>
                   </Card>
                 </div>
-
-                <Card className="border-slate-200 shadow-xs bg-slate-900 text-white">
-                  <CardHeader>
-                    <div className="flex items-center gap-2">
-                      <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                      <CardTitle className="text-sm font-semibold text-white">
-                        Institutional Accounting Invariants
-                      </CardTitle>
-                    </div>
-                  </CardHeader>
-                  <CardContent className="space-y-2.5 text-xs text-slate-300">
-                    <div className="font-mono text-xs bg-black/40 p-3 rounded-xl border border-white/10 text-emerald-400 space-y-1">
-                      <p>SUM(Wallets.balance) === 0</p>
-                      <p>User_Funds + Biller_Settlements + Fee_Revenue === Total_Deposits</p>
-                      <p>Ledger entries are strictly append-only; reversals post exact opposite entries.</p>
-                    </div>
-                  </CardContent>
-                </Card>
               </div>
             )}
 
